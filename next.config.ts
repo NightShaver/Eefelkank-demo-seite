@@ -12,7 +12,15 @@ const rohPfad = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const basePath = rohPfad === "/" ? "" : rohPfad.replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
-  output: "export",
+  /**
+   * Der Auftritt wird statisch exportiert - außer im Vorschaubetrieb.
+   *
+   * Die Vorschau muss Entwürfe bei jedem Aufruf frisch aus dem CMS holen, und
+   * ein Export kann das nicht: er besteht aus fertigen Dateien. Mit VORSCHAU=1
+   * läuft deshalb ein gewöhnlicher Server. Für den Bau, der auf GitHub Pages
+   * landet, ist die Variable nicht gesetzt und alles bleibt wie gehabt.
+   */
+  output: process.env.VORSCHAU === "1" ? undefined : "export",
   basePath,
   /* Erzeugt /verein/index.html statt /verein.html, damit die Adressen auch
      ohne Server-Rewrites funktionieren. */

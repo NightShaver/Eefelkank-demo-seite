@@ -875,6 +875,10 @@
       "youtube": "0a7tN4uVNho",
       "titel": "Eefelkank"
     },
-    "verified": true
+    "verified": true,
+    "meta": {
+      "titel": "Elferrat",
+      "beschreibung": "Der Elferrat sitzt auf der Bühne, führt durch das Programm und hält die Ordnung der Sitzung, vom ersten Tusch bis zum letzten Lied."
+    }
   }
 ]

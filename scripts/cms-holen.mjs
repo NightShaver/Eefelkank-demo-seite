@@ -20,6 +20,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { zuGruppe, zuStartseite, zuTermin } from "./abbildung.mjs";
+
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** .env.local einlesen, ohne eine zusätzliche Abhängigkeit dafür zu brauchen. */
@@ -34,7 +36,7 @@ function umgebungLaden() {
 
 umgebungLaden();
 
-const CMS = process.env.CMS_URL ?? "https://cms.rocket-six.com";
+const CMS = process.env.CMS_URL ?? "https://cms.magnaris.de";
 const KUNDE = process.env.CMS_KUNDE ?? "eefelkank";
 const SCHLUESSEL = process.env.CMS_API_KEY;
 
@@ -152,139 +154,58 @@ try {
 allesSchreiben();
 
 async function alleInhalteHolen() {
-// ---------------------------------------------------------------------------
-// Gruppenseiten
-// ---------------------------------------------------------------------------
-const gruppenRoh = await holen("korporalschaften", "&sort=id");
-const gruppen = [];
+  // -------------------------------------------------------------------------
+  // Gruppenseiten
+  // -------------------------------------------------------------------------
+  const gruppenRoh = await holen("korporalschaften", "&sort=id");
+  const gruppen = [];
+  for (const g of gruppenRoh) {
+    gruppen.push(await zuGruppe(g, bildHolen));
+  }
+  schreiben("korporalschaften", gruppen);
 
-for (const g of gruppenRoh) {
-  const galerie = [];
-  for (const [i, eintrag] of (g.gallery ?? []).entries()) {
-    const src = await bildHolen(eintrag.bild);
-    if (src) {
-      galerie.push({
-        id: `${g.slug}-${i + 1}`,
-        caption: eintrag.caption,
-        span: eintrag.span,
-        src,
-      });
-    }
+  // -------------------------------------------------------------------------
+  // Sessionsprogramm
+  // -------------------------------------------------------------------------
+  const termineRoh = await holen("veranstaltungen", "&sort=date");
+  const termine = [];
+  for (const t of termineRoh) {
+    termine.push(await zuTermin(t, bildHolen));
+  }
+  schreiben("events", termine);
+
+  // -------------------------------------------------------------------------
+  // Startseite: Archivbilder und Vorstand
+  // -------------------------------------------------------------------------
+  const startseiten = await holen("startseite");
+  const startseite = startseiten[0];
+  if (startseite) {
+    schreiben("startseite", await zuStartseite(startseite, bildHolen));
   }
 
-  const video = g.video?.youtube
-    ? {
-        youtube: g.video.youtube,
-        titel: g.video.titel ?? "",
-        vorschau: await bildHolen(g.video.vorschau),
-      }
-    : undefined;
-
-  gruppen.push({
-    slug: g.slug,
-    number: g.number ?? undefined,
-    name: g.name,
-    shortName: g.shortName,
-    kind: g.kind,
-    founded: g.founded ?? 0,
-    members: g.members ?? 0,
-    motto: g.motto ?? "",
-    farbe: g.farbe ?? "#d5122a",
-    farbeText: g.farbeText ?? "#fbf5ea",
-    lead: g.lead ?? "",
-    story: (g.story ?? []).map((s) => s.text),
-    facts: (g.facts ?? []).map((f) => ({ label: f.label, value: f.value })),
-    people: (g.people ?? []).map((p) => ({ name: p.name, role: p.role })),
-    training: {
-      day: g.training?.day ?? "",
-      time: g.training?.time ?? "",
-      place: g.training?.place ?? "",
-      note: g.training?.note ?? undefined,
-      bild: await bildHolen(g.training?.bild),
-    },
-    // Das CMS liefert einen vollen Zeitstempel, die Seite erwartet JJJJ-MM-TT.
-    agenda: (g.agenda ?? []).map((a) => ({
-      title: a.title,
-      date: String(a.date ?? "").slice(0, 10),
-      time: a.time,
-      place: a.place,
-      kind: a.kind,
+  // -------------------------------------------------------------------------
+  // Formulare
+  //
+  // Ohne Bilder und ohne Uebersetzung: was der Baukasten liefert, wird
+  // unveraendert abgelegt. Die Ausgabe auf der Seite arbeitet direkt damit.
+  // -------------------------------------------------------------------------
+  const formulare = await holen("forms", "&sort=slug");
+  schreiben(
+    "formulare",
+    formulare.map((f) => ({
+      confirmationMessage: f.confirmationMessage,
+      confirmationType: f.confirmationType,
+      fields: f.fields ?? [],
+      id: f.id,
+      redirect: f.redirect,
+      slug: f.slug,
+      submitButtonLabel: f.submitButtonLabel,
+      title: f.title,
     })),
-    gallery: galerie,
-    video,
-    verified: true,
-  });
-}
+  );
 
-schreiben("korporalschaften", gruppen);
-
-// ---------------------------------------------------------------------------
-// Sessionsprogramm
-// ---------------------------------------------------------------------------
-const termineRoh = await holen("veranstaltungen", "&sort=date");
-const termine = [];
-
-for (const t of termineRoh) {
-  termine.push({
-    id: t.slug,
-    title: t.title,
-    date: t.date,
-    time: t.time,
-    venue: t.venue,
-    category: t.category,
-    description: t.description,
-    image: (await bildHolen(t.image)) ?? "",
-    soldOut: t.soldOut || undefined,
-    highlight: t.highlight || undefined,
-    hinweise: (t.hinweise ?? []).map((h) => h.text),
-  });
-}
-
-schreiben("events", termine);
-
-// ---------------------------------------------------------------------------
-// Startseite: Archivbilder und Vorstand
-// ---------------------------------------------------------------------------
-const startseiten = await holen("startseite");
-const startseite = startseiten[0];
-
-if (startseite) {
-  const archiv = [];
-  for (const b of startseite.archivbilder ?? []) {
-    const src = await bildHolen(b.bild);
-    if (src) {
-      archiv.push({
-        src,
-        alt: b.bild?.alt ?? b.spruch,
-        spruch: b.spruch,
-        quelle: b.quelle,
-      });
-    }
-  }
-
-  const vorstand = [];
-  for (const p of startseite.vorstand ?? []) {
-    vorstand.push({
-      name: p.name,
-      role: p.role,
-      // Initialen ergeben sich aus dem Namen, damit sie nie zum Namen
-      // widersprüchlich werden.
-      initialen: p.name
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((teil) => teil[0]?.toUpperCase() ?? "")
-        .join("")
-        .slice(0, 2),
-      foto: await bildHolen(p.foto),
-    });
-  }
-
-  schreiben("startseite", { archivbilder: archiv, vorstand });
-}
-
-
-console.log(
-  `CMS eingelesen: ${gruppen.length} Gruppen, ${termine.length} Termine, ` +
-    `${heruntergeladen.size} Bilder.`,
-);
+  console.log(
+    `CMS eingelesen: ${gruppen.length} Gruppen, ${termine.length} Termine, ` +
+      `${formulare.length} Formulare, ${heruntergeladen.size} Bilder.`,
+  );
 }

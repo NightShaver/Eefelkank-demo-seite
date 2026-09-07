@@ -15,6 +15,16 @@ export type EventCategory =
   | "Versammlung"
   | "Brauchtum";
 
+/**
+ * Angaben für Suchmaschinen und geteilte Links, gepflegt im CMS unter "SEO".
+ * Alles freiwillig - ohne Eintrag nimmt die Seite ihre eigenen Werte.
+ */
+export type MetaAngaben = {
+  titel?: string;
+  beschreibung?: string;
+  bild?: string;
+};
+
 export type ClubEvent = {
   id: string;
   title: string;
@@ -31,6 +41,8 @@ export type ClubEvent = {
   highlight?: boolean;
   /** Kasten "Gut zu wissen" auf der Detailseite. Leer = kein Kasten. */
   hinweise?: string[];
+  /** Siehe MetaAngaben. */
+  meta?: MetaAngaben;
 };
 
 export const events = daten as ClubEvent[];
@@ -52,4 +64,28 @@ export function nextEvent(now: Date = new Date()): ClubEvent {
 /** Einzelnen Termin über seine Kennung holen. */
 export function getEvent(id: string) {
   return events.find((e) => e.id === id);
+}
+
+/**
+ * Dieselben Termine, im Vorschaubetrieb aus dem CMS. Siehe die Erläuterung in
+ * korporalschaften.ts - ohne VORSCHAU=1 ändert sich nichts.
+ */
+export async function ladeEvents(): Promise<ClubEvent[]> {
+  if (process.env.VORSCHAU !== "1") return events;
+  const { termineAusCms } = await import("./vorschau-quelle");
+  return termineAusCms();
+}
+
+/** Unübersetzter Datensatz für die Live-Vorschau, sonst null. */
+export async function ladeEventRoh(id: string): Promise<Record<string, unknown> | null> {
+  if (process.env.VORSCHAU !== "1") return null;
+  const { rohAusCms } = await import("./vorschau-quelle");
+  const alle = await rohAusCms("veranstaltungen", "&sort=date");
+  return alle.find((d) => d.slug === id) ?? null;
+}
+
+export async function ladeEvent(id: string): Promise<ClubEvent | undefined> {
+  if (process.env.VORSCHAU !== "1") return getEvent(id);
+  const alle = await ladeEvents();
+  return alle.find((e) => e.id === id);
 }

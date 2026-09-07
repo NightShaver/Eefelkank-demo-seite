@@ -20,6 +20,14 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
+  /**
+   * Die Vorschau-Instanz zeigt unveröffentlichte Stände. Sie gehört nicht in
+   * Suchmaschinen - im gebauten Auftritt ist die Bedingung falsch und diese
+   * Angabe verschwindet.
+   */
+  ...(process.env.VORSCHAU === "1"
+    ? { robots: { index: false, follow: false } }
+    : {}),
   metadataBase: new URL(site.url),
   title: {
     default: `${site.name} · ${site.claim}`,

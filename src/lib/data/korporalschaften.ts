@@ -54,6 +54,16 @@ export type GalleryItem = {
   src: string;
 };
 
+/**
+ * Angaben für Suchmaschinen und geteilte Links, gepflegt im CMS unter "SEO".
+ * Alles freiwillig - ohne Eintrag nimmt die Seite ihre eigenen Werte.
+ */
+export type MetaAngaben = {
+  titel?: string;
+  beschreibung?: string;
+  bild?: string;
+};
+
 export type Korporalschaft = {
   slug: string;
   number?: number;
@@ -78,12 +88,44 @@ export type Korporalschaft = {
   /** Optional: stummes Video, das im Titelbild beim Scrollen läuft */
   kopfVideo?: string;
   verified: boolean;
+  /** Siehe MetaAngaben. */
+  meta?: MetaAngaben;
 };
 
 export const korporalschaften = daten as Korporalschaft[];
 
 export function getKorporalschaft(slug: string) {
   return korporalschaften.find((k) => k.slug === slug);
+}
+
+/**
+ * Dieselben Daten, aber im Vorschaubetrieb aus dem CMS statt aus generated/.
+ *
+ * Der Auftritt selbst ändert sich dadurch nicht: ohne VORSCHAU=1 wird nur die
+ * eingecheckte Liste zurückgegeben, ohne einen einzigen Aufruf nach draußen.
+ * Das Modul mit dem CMS-Zugriff wird bewusst erst bei Bedarf geladen - so
+ * landet es gar nicht erst im statischen Bau.
+ */
+export async function ladeKorporalschaften(): Promise<Korporalschaft[]> {
+  if (process.env.VORSCHAU !== "1") return korporalschaften;
+  const { gruppenAusCms } = await import("./vorschau-quelle");
+  return gruppenAusCms();
+}
+
+/** Unübersetzter Datensatz für die Live-Vorschau, sonst null. */
+export async function ladeKorporalschaftRoh(
+  slug: string,
+): Promise<Record<string, unknown> | null> {
+  if (process.env.VORSCHAU !== "1") return null;
+  const { rohAusCms } = await import("./vorschau-quelle");
+  const alle = await rohAusCms("korporalschaften", "&sort=id");
+  return alle.find((d) => d.slug === slug) ?? null;
+}
+
+export async function ladeKorporalschaft(slug: string): Promise<Korporalschaft | undefined> {
+  if (process.env.VORSCHAU !== "1") return getKorporalschaft(slug);
+  const alle = await ladeKorporalschaften();
+  return alle.find((k) => k.slug === slug);
 }
 
 export const korpsKinds = [
